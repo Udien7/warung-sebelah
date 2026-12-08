@@ -1,0 +1,821 @@
+<title>Warung Sebelah</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+/* Tata letak: HUD di atas, kanvas isometrik warung di tengah, panel bertab (Pekerja / Warung / Menu) di bawah. Satu kolom, tampilan malam hari yang dipilih sengaja (satu tema). */
+:root {
+  color-scheme: dark;
+  --bg: #0e1a1c;
+  --surface: #16272a;
+  --surface-2: #1f353a;
+  --line: #2d474c;
+  --fg: #eaf3f0;
+  --muted: #94ada9;
+  --lamp: #ffc247;
+  --sambal: #ff5b3d;
+  --daun: #3fbf6e;
+  --font-display: 'Bricolage Grotesque', 'Trebuchet MS', system-ui, sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.45 var(--font-body);
+  padding-block: 12px 28px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+button { font-family: inherit; }
+.app { max-width: 620px; margin: 0 auto; display: grid; gap: 12px; }
+
+.hud { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; align-items: end; }
+.lbl { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.brand { grid-column: 1 / -1; font: 800 13px var(--font-display); letter-spacing: .02em; color: var(--muted); margin: 0; }
+.brand b { color: var(--sambal); }
+.money strong { display: block; font: 800 32px/1.05 var(--font-display); font-variant-numeric: tabular-nums; color: var(--lamp); }
+.day { min-width: 120px; }
+.day b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.bar { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+.bar i { display: block; height: 100%; width: 0; background: var(--daun); }
+.chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; color: var(--muted); }
+.chip b { color: var(--fg); font-variant-numeric: tabular-nums; }
+
+.stage { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #0c1517; }
+canvas { display: block; width: 100%; height: auto; aspect-ratio: 480 / 360; touch-action: manipulation; cursor: pointer; }
+.toast { position: absolute; left: 8px; right: 8px; top: 8px; background: rgba(14, 26, 28, .92); border: 1px solid var(--line); padding: 8px 12px; border-radius: 8px; font-size: 13px; pointer-events: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); margin: 0; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px 14px; min-width: 0; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 0 -12px; padding: 0 8px; }
+.tab { background: none; border: 0; color: var(--muted); padding: 12px 14px; font: 700 14px var(--font-body); border-bottom: 2px solid transparent; cursor: pointer; }
+.tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--lamp); }
+:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+h2 { font: 700 15px var(--font-display); margin: 16px 0 8px; text-wrap: balance; }
+h3 { font: 700 15px var(--font-display); margin: 0; }
+p { margin: 0; }
+.meta { font-size: 12px; color: var(--muted); }
+.empty { color: var(--muted); padding: 8px 0; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.card { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.card-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card .btn { margin-top: auto; }
+
+.btn { background: var(--lamp); color: #1b1500; border: 0; border-radius: 8px; padding: 9px 12px; font: 700 13px var(--font-body); cursor: pointer; min-height: 38px; }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+.btn.sm { min-height: 34px; padding: 6px 10px; }
+.btn.armed { background: var(--sambal); color: #fff; border-color: var(--sambal); }
+
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.row { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; flex-wrap: wrap; }
+.row .txt { min-width: 0; flex: 1 1 200px; }
+.row .txt strong { font-weight: 700; }
+.row .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.row.sulk { border-color: var(--sambal); }
+.avatar { width: 14px; height: 14px; border-radius: 50%; display: inline-block; margin-right: 8px; vertical-align: -2px; }
+.role { color: var(--muted); font-size: 12px; }
+.tag-on { font-size: 12px; font-weight: 700; color: var(--daun); padding: 6px 10px; }
+.foot { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
+</style>
+
+<main class="app">
+  <header class="hud">
+    <p class="brand">MIE AYAM <b>SEBELAH</b></p>
+    <div class="money"><span class="lbl">Uang kas</span><strong id="money">Rp 0</strong></div>
+    <div class="day"><span class="lbl">Hari <b id="day">1</b></span><div class="bar"><i id="daybar"></i></div></div>
+    <div class="chips">
+      <span class="chip">Puas <b id="served">0</b></span>
+      <span class="chip">Kecewa <b id="upset">0</b></span>
+      <span class="chip">Daya tarik <b id="pop">1,0</b></span>
+      <button id="speed" class="btn sm ghost" type="button">Kecepatan 1×</button>
+    </div>
+  </header>
+
+  <section class="stage">
+    <canvas id="cv" aria-label="Warung tampak isometrik. Ketuk gelembung di atas pelanggan untuk melayani."></canvas>
+    <div id="toast" class="toast" role="status" hidden></div>
+  </section>
+  <p class="legend">
+    <span><i class="dot" style="background:#35c46b"></i>Ketuk untuk catat pesanan</span>
+    <span><i class="dot" style="background:#ff8a3d"></i>Ketuk untuk antar makanan</span>
+    <span><i class="dot" style="background:#ffc247"></i>Ketuk untuk ambil uang</span>
+  </p>
+
+  <section class="panel">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tab-pekerja" data-tab="pekerja" type="button">Pekerja</button>
+      <button class="tab" role="tab" id="tab-warung" data-tab="warung" type="button">Warung</button>
+      <button class="tab" role="tab" id="tab-menu" data-tab="menu" type="button">Menu</button>
+    </div>
+    <div id="panel"></div>
+  </section>
+
+  <div class="foot">
+    <span class="meta">Progres tersimpan otomatis di browser ini.</span>
+    <button id="reset" class="btn sm ghost" type="button">Mulai ulang</button>
+  </div>
+</main>
+
+<script>
+(function () {
+'use strict';
+
+/* ---------- konstanta ---------- */
+var W = 480, H = 360, TW = 56, TH = 28, OX = 232, OY = 82, DAY = 60, MAXLV = 5;
+var KEY = 'warung-sebelah-v1';
+var $ = function (id) { return document.getElementById(id); };
+var cv = $('cv'), ctx = cv.getContext('2d');
+var scale = 1;
+
+var DISHES = [
+  { id: 'esteh',  name: 'Es Teh Manis', price: 5000,  t: 3,  cost: 0,       col: '#e0a040', desc: 'Segar dan cepat jadi.' },
+  { id: 'nasgor', name: 'Mie Ayam Polos',  price: 12000, t: 5,  cost: 0,       col: '#e3b64a', desc: 'Mie kenyal, ayam kecap, dan sawi.' },
+  { id: 'soto',   name: 'Mie Ayam Bakso',    price: 18000, t: 7,  cost: 150000,  col: '#f1c40f', desc: 'Ditambah bakso sapi dan kuah kaldu hangat.' },
+  { id: 'ayam',   name: 'Mie Ayam Ceker',   price: 28000, t: 9,  cost: 400000,  col: '#a0522d', desc: 'Ceker empuk di atas mie, favorit pelanggan setia.' },
+  { id: 'sate',   name: 'Mie Ayam Komplit',  price: 40000, t: 11, cost: 1000000, col: '#c0392b', desc: 'Bakso, ceker, dan pangsit goreng dalam satu mangkuk.' }
+];
+var TOPPINGS = [
+  { id: 'pangsit', name: 'Pangsit goreng', price: 4000, cost: 100000, col: '#c98a3c', desc: 'Pangsit renyah di atas mie.' },
+  { id: 'bakso',   name: 'Bakso tambahan', price: 6000, cost: 250000, col: '#7a5a48', desc: 'Dua butir bakso sapi.' },
+  { id: 'ceker',   name: 'Ceker ayam',     price: 8000, cost: 500000, col: '#e8d6a8', desc: 'Ceker empuk berbumbu kecap.' }
+];
+var ROLES = {
+  pelayan:  { label: 'Pelayan',        base: 80000,  sal: 12000, max: 3, desc: 'Mencatat pesanan dan mengantar makanan ke meja.' },
+  koki:     { label: 'Koki',           base: 150000, sal: 20000, max: 2, desc: 'Menambah satu panci rebusan mie dan mempercepat masakan.' },
+  kasir:    { label: 'Kasir',          base: 120000, sal: 12000, max: 1, desc: 'Mengambil uang dari meja yang selesai makan.' },
+  promotor: { label: 'Tukang Promosi', base: 100000, sal: 10000, max: 1, desc: 'Memanggil orang yang lewat, pelanggan datang lebih sering.' }
+};
+var RSHIRT = { pelayan: '#2f9be0', koki: '#eeeeee', kasir: '#ffb02e', promotor: '#ff5b3d' };
+var DECOR = [
+  { id: 'tanaman', name: 'Tanaman hias',    cost: 120000, pop: 0.25, desc: 'Tiga pot tanaman di sudut warung.' },
+  { id: 'galon',   name: 'Galon air minum', cost: 180000, pop: 0.2,  desc: 'Air minum gratis untuk pelanggan.' },
+  { id: 'spanduk', name: 'Spanduk warung',  cost: 250000, pop: 0.35, desc: 'Spanduk hijau bertuliskan nama warung di dinding.' },
+  { id: 'lampu',   name: 'Lampu hias',      cost: 400000, pop: 0.4,  desc: 'Lampu warna-warni, warung makin ramai di malam hari.' }
+];
+var SEAT_COST = [0, 0, 60000, 120000, 200000, 320000, 500000, 750000];
+var TABLES = [[2.3, 3.4], [5.4, 3.4], [2.3, 6.0], [5.4, 6.0]];
+var NAMES = ['Budi', 'Siti', 'Agus', 'Dewi', 'Rina', 'Joko', 'Asep', 'Neneng', 'Ujang', 'Cucu', 'Yanti', 'Eko', 'Lilis', 'Dedi'];
+var SKIN = ['#f1c9a5', '#d9a47c', '#b97c54', '#8d5a3b', '#6b422a'];
+var SHIRT = ['#e74c3c', '#3498db', '#f1c40f', '#9b59b6', '#2ecc71', '#e67e22', '#ecf0f1', '#1abc9c', '#5d6d7e'];
+var PANTS = ['#2c3e50', '#4a4a6a', '#5d4037', '#37474f'];
+var HAIR = ['#1b1b1b', '#3a2a1e', '#5a3b22'];
+var HIJAB = ['#f4f1f0', '#d95f7a', '#4a7bd0', '#2f8f6b', '#2a2a2a'];
+
+/* ---------- state ---------- */
+function defaultState() {
+  return { money: 60000, day: 1, dayT: 0, seats: 2, dishes: ['esteh', 'nasgor'], tops: [], decor: {}, workers: [], nextId: 1, served: 0, upset: 0, speed: 1, tab: 'pekerja' };
+}
+var S = defaultState();
+var cust = [], vehicles = [], fx = [], hits = [], taken = [];
+var cid = 0, qseq = 0, spawnT = 1, vehT = 0.5, toastT = 0, lastSave = 0;
+
+function load() {
+  try {
+    var j = localStorage.getItem(KEY);
+    if (j) { S = Object.assign(defaultState(), JSON.parse(j)); }
+  } catch (e) {}
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S, function (k, v) { return k.charAt(0) === '_' ? undefined : v; })); } catch (e) {}
+}
+
+/* ---------- utilitas ---------- */
+function rp(n) { return 'Rp ' + Math.round(n).toLocaleString('id-ID'); }
+function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+function P(x, y, z) { z = z || 0; return [OX + (x - y) * TW / 2, OY + (x + y) * TH / 2 - z]; }
+function shade(hex, f) {
+  var n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return 'rgb(' + Math.min(255, Math.round(r * f)) + ',' + Math.min(255, Math.round(g * f)) + ',' + Math.min(255, Math.round(b * f)) + ')';
+}
+function poly(pts, fill, stroke) {
+  ctx.beginPath();
+  for (var i = 0; i < pts.length; i++) { if (i) ctx.lineTo(pts[i][0], pts[i][1]); else ctx.moveTo(pts[i][0], pts[i][1]); }
+  ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+}
+function ell(x, y, rx, ry, fill) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 6.2832); ctx.fillStyle = fill; ctx.fill(); }
+function rr(x, y, w, h, r, fill) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
+  ctx.fillStyle = fill; ctx.fill();
+}
+function box(x, y, w, d, h, col, z0, top) {
+  z0 = z0 || 0;
+  poly([P(x + w, y, z0), P(x + w, y + d, z0), P(x + w, y + d, z0 + h), P(x + w, y, z0 + h)], shade(col, 0.62));
+  poly([P(x, y + d, z0), P(x + w, y + d, z0), P(x + w, y + d, z0 + h), P(x, y + d, z0 + h)], shade(col, 0.82));
+  poly([P(x, y, z0 + h), P(x + w, y, z0 + h), P(x + w, y + d, z0 + h), P(x, y + d, z0 + h)], top || shade(col, 1.12));
+}
+function moveTo(o, x, y, s) {
+  var dx = x - o.x, dy = y - o.y, d = Math.hypot(dx, dy);
+  if (d <= s) { o.x = x; o.y = y; o.mv = false; return true; }
+  o.x += dx / d * s; o.y += dy / d * s; o.mv = true; return false;
+}
+function toast(msg) { var el = $('toast'); el.textContent = msg; el.hidden = false; toastT = 3.6; }
+function seatPos(i) { var t = TABLES[i >> 1]; return [t[0] + ((i & 1) ? 0.8 : -0.8), t[1]]; }
+
+/* ---------- pekerja ---------- */
+function makeLook(role, id) {
+  var L = { skin: SKIN[id % SKIN.length], pants: PANTS[id % PANTS.length], hair: HAIR[id % HAIR.length], shirt: RSHIRT[role], hijab: (id % 3 === 0) ? HIJAB[id % HIJAB.length] : null, apron: null, hat: null };
+  if (role === 'koki') { L.hat = 'chef'; L.apron = '#ff5b3d'; }
+  return L;
+}
+function homeOf(w) {
+  var idx = S.workers.filter(function (v) { return v.role === w.role; }).indexOf(w);
+  if (w.role === 'pelayan') return [4.0 + idx * 0.9, 2.1];
+  if (w.role === 'koki') return [2.3 + idx * 1.1, 1.6];
+  if (w.role === 'kasir') return [6.8, 1.7];
+  return [8.7, 7.3];
+}
+function initW(w) {
+  var h = homeOf(w);
+  w._ = { x: h[0], y: h[1], task: null, act: 0, ph: Math.random() * 6, mv: false, look: makeLook(w.role, w.id) };
+}
+function svc(w) { return 1 + 0.25 * (w.lv - 1); }
+function salary(w) { return Math.round(ROLES[w.role].sal * (1 + 0.35 * (w.lv - 1)) / 500) * 500; }
+function hireCost(role) {
+  var n = S.workers.filter(function (w) { return w.role === role; }).length;
+  return Math.round(ROLES[role].base * Math.pow(1.8, n) / 1000) * 1000;
+}
+function upCost(w) { return Math.round(ROLES[w.role].base * 0.6 * Math.pow(1.7, w.lv - 1) / 1000) * 1000; }
+function activeKoki() { return S.workers.filter(function (w) { return w.role === 'koki' && !w.sulk; }); }
+function cookSpeed() { var s = 1; activeKoki().forEach(function (w) { s += 0.25 * w.lv; }); return s; }
+function popularity() {
+  var p = 1 + 0.1 * (S.dishes.length - 1);
+  DECOR.forEach(function (d) { if (S.decor[d.id]) p += d.pop; });
+  S.workers.forEach(function (w) { if (w.role === 'promotor' && !w.sulk) p += 0.3 + 0.1 * w.lv; });
+  return p;
+}
+function effectText(w) {
+  if (w.role === 'koki') return 'Masak +' + (25 * w.lv) + '%';
+  if (w.role === 'promotor') return 'Daya tarik +' + (0.3 + 0.1 * w.lv).toFixed(1).replace('.', ',');
+  return 'Layanan ×' + svc(w).toFixed(2).replace('.', ',');
+}
+
+/* ---------- pelanggan ---------- */
+function randLook() {
+  return { skin: pick(SKIN), shirt: pick(SHIRT), pants: pick(PANTS), hair: pick(HAIR), hijab: Math.random() < 0.3 ? pick(HIJAB) : null };
+}
+function nextSpawn() { return Math.max(2.4, 8 / popularity()) * (0.7 + Math.random() * 0.6); }
+function spawnCustomer() {
+  var free = [];
+  for (var i = 0; i < S.seats; i++) if (!taken[i]) free.push(i);
+  if (!free.length) { spawnT = 1; return; }
+  var seat = pick(free); taken[seat] = true;
+  var ids = S.dishes, d = DISHES.filter(function (x) { return x.id === pick(ids); })[0];
+  var tops = [];
+  if (d.id !== 'esteh') TOPPINGS.forEach(function (tp) { if (S.tops.indexOf(tp.id) >= 0 && Math.random() < 0.35) tops.push(tp); });
+  var price = d.price, ct = d.t;
+  tops.forEach(function (tp) { price += tp.price; ct += 0.8; });
+  cust.push({ id: ++cid, x: 10.2, y: 5.6 + Math.random() * 1.6, seat: seat, dish: d, tops: tops, price: price, ct: ct, state: 'walkin', age: 0, pat: 0, max: 1, cook: 0, qt: 0, t: 0, claim: null, look: randLook(), alpha: 0, mv: true, angry: false });
+}
+function takeOrder(c) { c.state = 'cooking'; c.pat = c.max = 45; c.qt = ++qseq; c.claim = null; c.cook = 0; }
+function serve(c) { c.state = 'eating'; c.t = 4 + c.dish.t * 0.4; c.claim = null; }
+function leave(c, angry) {
+  c.state = 'leaving'; c.claim = null; c.angry = !!angry; taken[c.seat] = false;
+  if (angry) { S.upset++; if (!leave.told) { leave.told = true; toast('Pelanggan pergi karena menunggu terlalu lama. Rekrut pekerja supaya lebih cepat.'); } }
+}
+function collect(c, mult) {
+  var amt = Math.round(c.price * mult);
+  S.money += amt; S.served++;
+  var p = P(c.x, c.y, 7);
+  fx.push({ x: p[0], y: p[1] - 56, text: '+' + Math.round(amt / 1000) + ' rb', age: 0 });
+  leave(c, false);
+}
+function act(c) {
+  if (c.state === 'order') takeOrder(c);
+  else if (c.state === 'ready') serve(c);
+  else if (c.state === 'pay') collect(c, 1);
+}
+
+function findTask(w) {
+  var best = null, bs = 1e9;
+  for (var i = 0; i < cust.length; i++) {
+    var c = cust[i];
+    if (c.claim && c.claim !== w.id) continue;
+    var need = null;
+    if (w.role === 'pelayan') { if (c.state === 'ready') need = 'serve'; else if (c.state === 'order') need = 'order'; }
+    else if (w.role === 'kasir') { if (c.state === 'pay') need = 'collect'; }
+    if (!need) continue;
+    var sc = Math.hypot(c.x - w._.x, c.y - w._.y) - (need === 'serve' ? 2.5 : 0);
+    if (sc < bs) { bs = sc; best = { c: c, type: need }; }
+  }
+  return best;
+}
+var NEED = { order: 'order', serve: 'ready', collect: 'pay' };
+
+/* ---------- simulasi ---------- */
+function endDay() {
+  var paid = 0, unpaid = 0;
+  S.workers.forEach(function (w) {
+    var s = salary(w);
+    if (S.money >= s) { S.money -= s; paid += s; w.sulk = false; } else { w.sulk = true; unpaid++; }
+  });
+  var d = S.day; S.day++;
+  if (S.workers.length) toast('Hari ' + d + ' selesai. Gaji dibayar ' + rp(paid) + '.' + (unpaid ? ' ' + unpaid + ' pekerja ngambek karena kas kurang.' : ''));
+  else toast('Hari ' + S.day + ' dimulai.');
+  renderPanel(); save();
+}
+
+function step(dt) {
+  S.dayT += dt;
+  if (S.dayT >= DAY) { S.dayT -= DAY; endDay(); }
+  spawnT -= dt;
+  if (spawnT <= 0) { spawnCustomer(); spawnT = nextSpawn(); }
+
+  /* dapur */
+  var q = cust.filter(function (c) { return c.state === 'cooking'; }).sort(function (a, b) { return a.qt - b.qt; });
+  var slots = 1 + activeKoki().length, sp = cookSpeed();
+  q.forEach(function (c, i) {
+    c.active = i < slots;
+    if (c.active) {
+      c.cook += dt * sp / c.ct;
+      if (c.cook >= 1) { c.state = 'ready'; c.pat = c.max = 30; c.claim = null; }
+    }
+  });
+
+  /* pelanggan */
+  for (var i = 0; i < cust.length; i++) {
+    var c = cust[i]; c.age += dt;
+    var sp2 = seatPos(c.seat);
+    if (c.state === 'walkin') {
+      c.alpha = Math.min(1, c.age * 2.5);
+      if (moveTo(c, sp2[0], sp2[1], 1.9 * dt)) { c.state = 'order'; c.pat = c.max = 30; }
+    } else if (c.state === 'order' || c.state === 'cooking' || c.state === 'ready') {
+      c.pat -= dt;
+      if (c.pat <= 0) leave(c, true);
+    } else if (c.state === 'eating') {
+      c.t -= dt;
+      if (c.t <= 0) { c.state = 'pay'; c.pat = c.max = 10; }
+    } else if (c.state === 'pay') {
+      c.pat -= dt;
+      if (c.pat <= 0) collect(c, 0.5);
+    } else if (c.state === 'leaving') {
+      var d = Math.hypot(c.x - 10.2, c.y - 6.4);
+      c.alpha = Math.min(1, d / 1.2);
+      if (moveTo(c, 10.2, 6.4, 2.0 * dt)) c.dead = true;
+    }
+  }
+  cust = cust.filter(function (c) { return !c.dead; });
+
+  /* pekerja */
+  S.workers.forEach(function (w) {
+    var r = w._, h = homeOf(w);
+    if (w.sulk) {
+      if (r.task) { if (r.task.c.claim === w.id) r.task.c.claim = null; r.task = null; }
+      moveTo(r, h[0], h[1], 1.2 * dt); return;
+    }
+    if (w.role === 'pelayan' || w.role === 'kasir') {
+      var m = svc(w);
+      if (r.task && (r.task.c.state !== NEED[r.task.type] || r.task.c.claim !== w.id)) {
+        if (r.task.c.claim === w.id) r.task.c.claim = null;
+        r.task = null;
+      }
+      if (!r.task) {
+        r.task = findTask(w);
+        if (r.task) { r.task.c.claim = w.id; r.act = 0; }
+      }
+      if (r.task) {
+        var c2 = r.task.c;
+        if (moveTo(r, c2.x + 0.5, c2.y + 0.5, 1.7 * m * dt)) {
+          r.act += dt;
+          if (r.act >= 0.7 / m) {
+            if (r.task.type === 'order') takeOrder(c2);
+            else if (r.task.type === 'serve') serve(c2);
+            else collect(c2, 1);
+            r.task = null; r.act = 0;
+          }
+        } else r.act = 0;
+      } else moveTo(r, h[0], h[1], 1.2 * dt);
+    } else {
+      moveTo(r, h[0], h[1], 1.2 * dt);
+    }
+  });
+
+  /* jalan raya */
+  vehT -= dt;
+  if (vehT <= 0) {
+    vehT = 2 + Math.random() * 3.5;
+    var lane = Math.random() < 0.5 ? 0 : 1;
+    vehicles.push({ x: lane ? 12.9 : 11.5, y: lane ? 14 : -3, v: (2.2 + Math.random() * 1.6) * (lane ? -1 : 1), type: Math.random() < 0.4 ? 'motor' : 'car', col: pick(['#c0392b', '#dfe6e9', '#2d6fa8', '#d9a520', '#35c46b', '#8e6bb8']) });
+  }
+  vehicles.forEach(function (v) { v.y += v.v * dt; });
+  vehicles = vehicles.filter(function (v) { return v.y > -3.6 && v.y < 14.6; });
+
+  fx.forEach(function (f) { f.age += dt; });
+  fx = fx.filter(function (f) { return f.age < 1.2; });
+}
+
+/* ---------- gambar ---------- */
+function person(sx, sy, L, o) {
+  o = o || {};
+  var sit = !!o.sit, bob = o.bob || 0;
+  ctx.save();
+  ctx.globalAlpha = o.alpha == null ? 1 : o.alpha;
+  ell(sx, sy + 1, 9, 4, 'rgba(0,0,0,.3)');
+  var y0 = sy - bob, legH = sit ? 2 : 7, bodyH = 10;
+  rr(sx - 5, y0 - legH, 10, legH, 2, L.pants);
+  var by = y0 - legH - bodyH;
+  rr(sx - 6.5, by, 13, bodyH, 4, L.shirt);
+  if (L.apron) rr(sx - 4.5, by + 3, 9, bodyH - 3, 2, L.apron);
+  var hy = by - 5;
+  if (L.hijab) { ell(sx, hy + 3, 8, 9, L.hijab); ell(sx, hy + 1, 4.6, 5, L.skin); }
+  else {
+    ell(sx, hy, 6, 6.3, L.skin);
+    ctx.beginPath(); ctx.ellipse(sx, hy - 1.5, 6.3, 4.6, 0, Math.PI, 0); ctx.fillStyle = L.hair; ctx.fill();
+  }
+  ctx.fillStyle = '#1b1b1b'; ctx.fillRect(sx - 2.6, hy + 0.2, 1.4, 1.8); ctx.fillRect(sx + 1.2, hy + 0.2, 1.4, 1.8);
+  if (L.hat === 'chef') { rr(sx - 5.5, hy - 12, 11, 7, 3, '#ffffff'); rr(sx - 6, hy - 6, 12, 3, 1, '#ffffff'); }
+  ctx.restore();
+}
+function tag(x, y, text, bg) {
+  ctx.font = "700 9px 'Plus Jakarta Sans',system-ui,sans-serif";
+  var w = ctx.measureText(text).width + 8;
+  rr(x - w / 2, y - 7, w, 13, 6, bg || 'rgba(8,16,18,.7)');
+  ctx.fillStyle = '#eaf3f0'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y);
+}
+
+function drawGround() {
+  poly([P(10.6, -3), P(13.8, -3), P(13.8, 13), P(10.6, 13)], '#1f282b');
+  ctx.save();
+  ctx.strokeStyle = 'rgba(207,216,220,.45)'; ctx.lineWidth = 2; ctx.setLineDash([10, 9]);
+  var a = P(12.2, -3), b = P(12.2, 13);
+  ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  ctx.restore();
+  poly([P(-1, -1), P(10.6, -1), P(10.6, 9.8), P(-1, 9.8)], '#2c3b3e');
+  var a2 = P(10.6, -1), b2 = P(10.6, 9.8);
+  ctx.strokeStyle = '#3d5256'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(a2[0], a2[1]); ctx.lineTo(b2[0], b2[1]); ctx.stroke();
+  for (var i = 0; i < 8; i++) for (var j = 0; j < 8; j++) {
+    poly([P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], ((i + j) & 1) ? '#c4b6a6' : '#cfc1b0', 'rgba(60,50,40,.18)');
+  }
+}
+function drawWalls(t) {
+  var HW = 46;
+  poly([P(0, 0, 0), P(8, 0, 0), P(8, 0, HW), P(0, 0, HW)], '#2b4a4a');
+  poly([P(0, 0, 0), P(0, 8, 0), P(0, 8, HW), P(0, 0, HW)], '#223d3d');
+  poly([P(0, 0, HW), P(8, 0, HW), P(8, 0, HW + 3), P(0, 0, HW + 3)], '#3b6362');
+  poly([P(0, 0, HW), P(0, 8, HW), P(0, 8, HW + 3), P(0, 0, HW + 3)], '#335654');
+  poly([P(0, 0, 0), P(8, 0, 0), P(8, 0, 4), P(0, 0, 4)], '#1d3434');
+  poly([P(0, 0, 0), P(0, 8, 0), P(0, 8, 4), P(0, 0, 4)], '#183030');
+  if (S.decor.spanduk) {
+    poly([P(0.4, 0, 9), P(7.6, 0, 9), P(7.6, 0, 38), P(0.4, 0, 38)], '#2e9a4a', '#ffd23f');
+    poly([P(0, 0.4, 9), P(0, 7.6, 9), P(0, 7.6, 38), P(0, 0.4, 38)], '#27883f', '#ffd23f');
+    ctx.save();
+    var c1 = P(4, 0, 23.5);
+    ctx.transform(1, 0.5, 0, 1, c1[0], c1[1]);
+    ctx.font = "800 19px 'Bricolage Grotesque',Trebuchet MS,sans-serif"; ctx.fillStyle = '#ffe27a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('MIE AYAM SEBELAH', 0, 0);
+    ctx.restore();
+    ctx.save();
+    var c2 = P(0, 4, 23.5);
+    ctx.transform(1, -0.5, 0, 1, c2[0], c2[1]);
+    ctx.font = "800 14px 'Bricolage Grotesque',Trebuchet MS,sans-serif"; ctx.fillStyle = '#ffe27a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('MIE AYAM BAKSO PANGSIT', 0, 0);
+    ctx.restore();
+  }
+  if (S.decor.lampu) {
+    var cols = ['#ffd54a', '#ff6b4a', '#6be38d', '#6bb8ff'];
+    for (var wall = 0; wall < 2; wall++) {
+      for (var k = 0; k <= 16; k++) {
+        var u = k * 0.5, z = 41 - 5 * Math.sin(Math.PI * ((u % 2) / 2));
+        var p = wall ? P(0, u, z) : P(u, 0, z);
+        var col = cols[(k + wall) % 4];
+        var glow = 0.55 + 0.25 * Math.sin(t * 3 + k);
+        var g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], 9);
+        g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = glow; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], 9, 0, 6.2832); ctx.fill();
+        ctx.globalAlpha = 1; ell(p[0], p[1], 2.4, 2.4, col);
+      }
+    }
+  }
+}
+function drawKitchen(t) {
+  box(1.2, 0.3, 3.2, 0.8, 15, '#8a5a34', 0, '#d2a56c');
+  var p = P(2.0, 0.7, 15);
+  ell(p[0], p[1], 9, 4.5, '#cfd8dc'); rr(p[0] - 8, p[1] - 2, 16, 8, 2, '#90a4ae'); ell(p[0], p[1] - 1, 8, 3.6, '#f0c75e');
+  box(3.2, 0.45, 1.0, 0.5, 10, '#bfe9e4', 15);
+  var q = P(3.7, 0.7, 25); ell(q[0] - 4, q[1] + 2, 3, 2, '#e0a040'); ell(q[0] + 4, q[1] + 2, 3, 2, '#d98b3a');
+  if (cust.some(function (c) { return c.state === 'cooking' && c.active; })) {
+    for (var i = 0; i < 3; i++) {
+      var ph = (t * 0.9 + i / 3) % 1;
+      ctx.globalAlpha = 0.5 * (1 - ph); ell(p[0] + Math.sin(ph * 6 + i) * 4, p[1] - 6 - ph * 22, 3 + ph * 3, 3 + ph * 3, '#ffffff'); ctx.globalAlpha = 1;
+    }
+  }
+}
+function drawCashier() {
+  box(6.0, 0.3, 1.8, 0.8, 14, '#2c6e7a', 0, '#4aa3b0');
+  box(6.7, 0.45, 0.5, 0.4, 6, '#2a2a2a', 14);
+  var p = P(6.95, 0.55, 22); rr(p[0] - 4, p[1] - 4, 8, 4, 1, '#9be7a8');
+}
+function drawTable(k) {
+  var tx = TABLES[k][0], ty = TABLES[k][1];
+  box(tx - 0.55, ty - 0.4, 1.1, 0.8, 12, '#b9783c', 0, '#e0a766');
+  for (var s = 2 * k; s < 2 * k + 2; s++) {
+    var c = cust.filter(function (x) { return x.seat === s && x.state === 'eating'; })[0];
+    if (c) {
+      var pp = P(tx + ((s & 1) ? -0.3 : 0.3), ty, 12);
+      ell(pp[0], pp[1], 7, 3.4, '#f4f4f4'); ell(pp[0], pp[1] - 1, 4.5, 2.2, c.dish.col);
+      c.tops.forEach(function (tp, ti) { ell(pp[0] - 3 + ti * 3, pp[1] - 2.5, 1.8, 1.4, tp.col); });
+    }
+  }
+}
+function drawStool(x, y) { box(x - 0.19, y - 0.19, 0.38, 0.38, 8, '#33b864'); }
+function drawPlant(x, y) {
+  box(x - 0.18, y - 0.18, 0.36, 0.36, 8, '#a0522d');
+  var p = P(x, y, 8);
+  ell(p[0] - 5, p[1] - 8, 4, 9, '#2e8b57'); ell(p[0] + 5, p[1] - 8, 4, 9, '#3fbf6e'); ell(p[0], p[1] - 12, 4, 10, '#34a65f');
+}
+function drawJug(x, y) {
+  box(x - 0.2, y - 0.2, 0.4, 0.4, 12, '#e8eef0');
+  var p = P(x, y, 12);
+  ctx.globalAlpha = 0.9; ell(p[0], p[1] - 9, 8, 10, '#6cc3f0'); ctx.globalAlpha = 1;
+  ell(p[0] - 2, p[1] - 12, 2, 4, 'rgba(255,255,255,.5)');
+}
+function drawVehicle(v) {
+  if (v.type === 'car') {
+    box(v.x - 0.45, v.y - 0.95, 0.9, 1.9, 8, v.col);
+    box(v.x - 0.38, v.y - 0.5, 0.76, 0.95, 7, '#2a3a42', 8, shade(v.col, 1.0));
+    var t1 = P(v.x - 0.3, v.y + 0.96, 5), t2 = P(v.x + 0.3, v.y + 0.96, 5);
+    ell(t1[0], t1[1], 2, 1.4, '#ffe9a0'); ell(t2[0], t2[1], 2, 1.4, '#ffe9a0');
+  } else {
+    box(v.x - 0.15, v.y - 0.45, 0.3, 0.9, 6, v.col);
+    var p = P(v.x, v.y, 6);
+    rr(p[0] - 4, p[1] - 12, 8, 9, 3, '#2a3a42'); ell(p[0], p[1] - 16, 4, 4, '#e0b48a');
+  }
+}
+function drawCust(c, t) {
+  var sitting = c.state === 'order' || c.state === 'cooking' || c.state === 'ready' || c.state === 'eating' || c.state === 'pay';
+  var p = P(c.x, c.y, sitting ? 7 : 0);
+  person(p[0], p[1], c.look, { sit: sitting, alpha: c.alpha, bob: c.mv ? Math.abs(Math.sin(c.age * 11)) * 2 : 0 });
+  if (c.state === 'leaving' && c.angry) {
+    ctx.globalAlpha = c.alpha; ctx.fillStyle = '#ff5b3d'; ctx.font = "800 16px 'Bricolage Grotesque',sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('!', p[0], p[1] - 40); ctx.globalAlpha = 1;
+  }
+}
+function drawWorker(w, t) {
+  var r = w._, p = P(r.x, r.y);
+  person(p[0], p[1], r.look, { bob: r.mv ? Math.abs(Math.sin(t * 10)) * 2 : Math.sin(t * 2 + r.ph) * 0.8 });
+  if (w.role === 'promotor') {
+    ctx.strokeStyle = '#8a5a34'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(p[0] + 11, p[1]); ctx.lineTo(p[0] + 11, p[1] - 30); ctx.stroke();
+    rr(p[0] + 4, p[1] - 44, 24, 14, 3, '#ffc247');
+    ctx.fillStyle = '#1b1500'; ctx.font = "800 8px 'Plus Jakarta Sans',sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('BUKA', p[0] + 16, p[1] - 37);
+  }
+  tag(p[0], p[1] - 44 - (w.role === 'koki' ? 6 : 0), w.name, w.sulk ? '#ff5b3d' : null);
+}
+var OWNER_LOOK = { skin: '#d8a47f', shirt: '#e8e8e8', pants: '#3b3b4f', hair: '#2a2a2a', hijab: null, apron: '#ff5b3d' };
+function drawOwner(t) {
+  var p = P(1.2, 1.7);
+  person(p[0], p[1], OWNER_LOOK, { bob: Math.sin(t * 2) * 0.8 });
+  tag(p[0], p[1] - 40, 'Kamu', '#ffc247'); ctx.fillStyle = '#1b1500'; ctx.font = "700 9px 'Plus Jakarta Sans',sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('Kamu', p[0], p[1] - 40);
+}
+
+function bubble(c, t) {
+  var p = P(c.x, c.y, 7), cx = p[0], cy = p[1] - 52 + Math.sin(t * 4 + c.id) * 2, st = c.state;
+  var ratio = Math.max(0, c.pat / c.max);
+  var bc = ratio > 0.5 ? '#3fbf6e' : (ratio > 0.25 ? '#ffc247' : '#ff5b3d');
+  if (st === 'pay') {
+    ctx.fillStyle = '#ffc247'; ctx.beginPath(); ctx.moveTo(cx - 5, cy + 10); ctx.lineTo(cx + 5, cy + 10); ctx.lineTo(cx, cy + 18); ctx.fill();
+    rr(cx - 28, cy - 11, 56, 22, 11, '#ffc247');
+    ell(cx - 17, cy, 8, 8, '#f2a20f'); ell(cx - 17, cy, 5.5, 5.5, '#ffd978');
+    ctx.fillStyle = '#1b1500'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = "800 11px 'Plus Jakarta Sans',sans-serif"; ctx.fillText(Math.round(c.price / 1000) + ' rb', cx + 8, cy + 0.5);
+    rr(cx - 14, cy - 18, 28, 3, 1.5, 'rgba(0,0,0,.45)'); rr(cx - 14, cy - 18, 28 * ratio, 3, 1.5, bc);
+    hits.push({ x: cx, y: cy, r: 28, c: c });
+    return;
+  }
+  var fill = st === 'order' ? '#35c46b' : (st === 'ready' ? '#ff8a3d' : '#f4f7f6');
+  ctx.fillStyle = fill; ctx.beginPath(); ctx.moveTo(cx - 5, cy + 10); ctx.lineTo(cx + 5, cy + 10); ctx.lineTo(cx, cy + 19); ctx.fill();
+  ell(cx, cy, 13, 13, fill);
+  ctx.save(); ctx.translate(cx, cy); ctx.lineCap = 'round';
+  if (st === 'order') {
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(-3.5, -4, 2.4, 3.4, 0, 0, 6.2832); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-3.5, -0.6); ctx.lineTo(-3.5, 7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(4, -7); ctx.lineTo(4, 7); ctx.moveTo(1.6, -7); ctx.lineTo(1.6, -3); ctx.moveTo(6.4, -7); ctx.lineTo(6.4, -3); ctx.stroke();
+  } else if (st === 'ready') {
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 6.5, 0, 6.2832); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, 2.6, 0, 6.2832); ctx.fill();
+  } else {
+    ctx.fillStyle = c.active ? '#ff6b3d' : '#9aa9a6';
+    ctx.beginPath(); ctx.moveTo(0, -8); ctx.quadraticCurveTo(7, 0, 0, 7); ctx.quadraticCurveTo(-7, 0, 0, -8); ctx.fill();
+    if (c.active) {
+      ctx.strokeStyle = '#d5dedb'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 12, 0, 6.2832); ctx.stroke();
+      ctx.strokeStyle = '#35c46b'; ctx.beginPath(); ctx.arc(0, 0, 12, -Math.PI / 2, -Math.PI / 2 + 6.2832 * Math.min(1, c.cook)); ctx.stroke();
+    }
+  }
+  ctx.restore();
+  rr(cx - 13, cy - 21, 26, 3, 1.5, 'rgba(0,0,0,.45)'); rr(cx - 13, cy - 21, 26 * ratio, 3, 1.5, bc);
+  if (st === 'order' || st === 'ready') hits.push({ x: cx, y: cy, r: 17, c: c });
+}
+
+function render(time) {
+  var t = time / 1000;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#13242a'); g.addColorStop(1, '#0c1517');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  drawGround(); drawWalls(t);
+  hits.length = 0;
+  var ents = [];
+  function add(d, f) { ents.push({ d: d, f: f }); }
+  add(1, function () { drawKitchen(t); });
+  add(1, drawCashier);
+  TABLES.forEach(function (tb, k) { if (S.seats > k * 2) add(tb[0] + tb[1], function () { drawTable(k); }); });
+  for (var i = 0; i < S.seats; i++) (function (i) { var sp = seatPos(i); add(sp[0] + sp[1] - 0.05, function () { drawStool(sp[0], sp[1]); }); })(i);
+  if (S.decor.tanaman) { [[0.55, 2.3], [7.45, 3.7], [0.55, 6.9]].forEach(function (q) { add(q[0] + q[1], function () { drawPlant(q[0], q[1]); }); }); }
+  if (S.decor.galon) add(7.3 + 2.7, function () { drawJug(7.3, 2.7); });
+  add(1.2 + 1.7, function () { drawOwner(t); });
+  S.workers.forEach(function (w) { add(w._.x + w._.y, function () { drawWorker(w, t); }); });
+  cust.forEach(function (c) { add(c.x + c.y + 0.01, function () { drawCust(c, t); }); });
+  vehicles.forEach(function (v) { add(v.x + v.y, function () { drawVehicle(v); }); });
+  ents.sort(function (a, b) { return a.d - b.d; });
+  ents.forEach(function (e) { e.f(); });
+  cust.forEach(function (c) {
+    if (c.state === 'order' || c.state === 'cooking' || c.state === 'ready' || c.state === 'pay') bubble(c, t);
+  });
+  fx.forEach(function (f) {
+    ctx.globalAlpha = Math.max(0, 1 - f.age / 1.2);
+    ctx.font = "800 14px 'Bricolage Grotesque',sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(f.text, f.x, f.y - f.age * 28);
+    ctx.fillStyle = '#ffc247'; ctx.fillText(f.text, f.x, f.y - f.age * 28);
+    ctx.globalAlpha = 1;
+  });
+}
+
+/* ---------- HUD & panel ---------- */
+var shown = {};
+function updateHud() {
+  if (shown.money !== S.money) { shown.money = S.money; $('money').textContent = rp(S.money); refreshAfford(); }
+  if (shown.day !== S.day) { shown.day = S.day; $('day').textContent = S.day; }
+  if (shown.served !== S.served) { shown.served = S.served; $('served').textContent = S.served; }
+  if (shown.upset !== S.upset) { shown.upset = S.upset; $('upset').textContent = S.upset; }
+  var pp = popularity().toFixed(2).replace('.', ',');
+  if (shown.pop !== pp) { shown.pop = pp; $('pop').textContent = pp; }
+  $('daybar').style.width = (S.dayT / DAY * 100).toFixed(1) + '%';
+}
+function refreshAfford() {
+  var bs = document.querySelectorAll('[data-cost]');
+  for (var i = 0; i < bs.length; i++) bs[i].disabled = S.money < +bs[i].getAttribute('data-cost');
+}
+function panelWorkers() {
+  var h = '<h2>Rekrut pekerja</h2><div class="cards">';
+  Object.keys(ROLES).forEach(function (id) {
+    var r = ROLES[id], n = S.workers.filter(function (w) { return w.role === id; }).length, cost = hireCost(id);
+    h += '<article class="card"><div class="card-top"><h3>' + r.label + '</h3><span class="count">' + n + ' dari ' + r.max + '</span></div>' +
+      '<p>' + r.desc + '</p><p class="meta">Gaji ' + rp(r.sal) + ' per hari</p>' +
+      (n >= r.max ? '<button class="btn" type="button" disabled>Sudah penuh</button>' : '<button class="btn" type="button" data-act="hire" data-arg="' + id + '" data-cost="' + cost + '">Rekrut ' + rp(cost) + '</button>') +
+      '</article>';
+  });
+  h += '</div><h2>Tim kamu (' + S.workers.length + ')</h2>';
+  if (!S.workers.length) h += '<p class="empty">Belum ada pekerja. Untuk sekarang kamu yang melayani sendiri: ketuk gelembung di atas pelanggan.</p>';
+  else {
+    h += '<ul class="list">';
+    S.workers.forEach(function (w) {
+      h += '<li class="row' + (w.sulk ? ' sulk' : '') + '"><div class="txt"><span class="avatar" style="background:' + RSHIRT[w.role] + '"></span><strong>' + w.name + '</strong> <span class="role">' + ROLES[w.role].label + ' · Lv ' + w.lv + '</span>' +
+        '<div class="meta">' + effectText(w) + ' · Gaji ' + rp(salary(w)) + ' per hari' + (w.sulk ? ' · ngambek, gaji belum dibayar' : '') + '</div></div><div class="acts">' +
+        (w.lv < MAXLV ? '<button class="btn sm" type="button" data-act="up" data-arg="' + w.id + '" data-cost="' + upCost(w) + '">Naik level ' + rp(upCost(w)) + '</button>' : '<span class="tag-on">Level maksimal</span>') +
+        '<button class="btn sm ghost" type="button" data-act="fire" data-arg="' + w.id + '">Pecat</button></div></li>';
+    });
+    h += '</ul>';
+  }
+  return h;
+}
+function panelShop() {
+  var h = '<h2>Tempat duduk</h2><ul class="list"><li class="row"><div class="txt"><strong>Kursi dan meja</strong><div class="meta">' + S.seats + ' dari 8 kursi terpasang. Makin banyak kursi, makin banyak pelanggan sekaligus.</div></div>';
+  if (S.seats >= 8) h += '<span class="tag-on">Sudah penuh</span>';
+  else h += '<button class="btn sm" type="button" data-act="seat" data-cost="' + SEAT_COST[S.seats] + '">Tambah kursi ' + rp(SEAT_COST[S.seats]) + '</button>';
+  h += '</li></ul><h2>Dekorasi</h2><ul class="list">';
+  DECOR.forEach(function (d) {
+    h += '<li class="row"><div class="txt"><strong>' + d.name + '</strong><div class="meta">' + d.desc + ' Daya tarik +' + d.pop.toFixed(2).replace('.', ',') + '</div></div>' +
+      (S.decor[d.id] ? '<span class="tag-on">Terpasang</span>' : '<button class="btn sm" type="button" data-act="decor" data-arg="' + d.id + '" data-cost="' + d.cost + '">Beli ' + rp(d.cost) + '</button>') + '</li>';
+  });
+  return h + '</ul>';
+}
+function panelMenu() { return panelDishes() + panelToppings(); }
+function panelToppings() {
+  var h = '<h2>Topping tambahan</h2><p class="meta" style="margin-bottom:8px">Sebagian pelanggan mie memesan topping dan membayar lebih. Tidak berlaku untuk es teh.</p><ul class="list">';
+  TOPPINGS.forEach(function (tp) {
+    var own = S.tops.indexOf(tp.id) >= 0;
+    h += '<li class="row"><div class="txt"><strong>' + tp.name + '</strong> <span class="role">+' + rp(tp.price) + '</span><div class="meta">' + tp.desc + ' Masak +0,8 detik.</div></div>' +
+      (own ? '<span class="tag-on">Tersedia</span>' : '<button class="btn sm" type="button" data-act="top" data-arg="' + tp.id + '" data-cost="' + tp.cost + '">Buka ' + rp(tp.cost) + '</button>') + '</li>';
+  });
+  return h + '</ul>';
+}
+function panelDishes() {
+  var h = '<h2>Daftar menu</h2><ul class="list">';
+  DISHES.forEach(function (d) {
+    var own = S.dishes.indexOf(d.id) >= 0;
+    h += '<li class="row"><div class="txt"><strong>' + d.name + '</strong> <span class="role">' + rp(d.price) + '</span><div class="meta">' + d.desc + ' Dimasak ' + d.t + ' detik.</div></div>' +
+      (own ? '<span class="tag-on">Dijual</span>' : '<button class="btn sm" type="button" data-act="dish" data-arg="' + d.id + '" data-cost="' + d.cost + '">Buka menu ' + rp(d.cost) + '</button>') + '</li>';
+  });
+  return h + '</ul>';
+}
+function renderPanel() {
+  $('panel').innerHTML = S.tab === 'pekerja' ? panelWorkers() : (S.tab === 'warung' ? panelShop() : panelMenu());
+  ['pekerja', 'warung', 'menu'].forEach(function (k) { $('tab-' + k).setAttribute('aria-selected', S.tab === k ? 'true' : 'false'); });
+  refreshAfford();
+}
+function spend(c) { if (S.money < c) return false; S.money -= c; return true; }
+
+$('panel').addEventListener('click', function (e) {
+  var b = e.target.closest('button[data-act]'); if (!b || b.disabled) return;
+  var a = b.getAttribute('data-act'), arg = b.getAttribute('data-arg');
+  if (a === 'hire') {
+    var r = ROLES[arg], n = S.workers.filter(function (w) { return w.role === arg; }).length;
+    if (n >= r.max || !spend(hireCost(arg))) return;
+    var used = S.workers.map(function (w) { return w.name; });
+    var free = NAMES.filter(function (x) { return used.indexOf(x) < 0; });
+    var w = { id: S.nextId++, role: arg, name: pick(free.length ? free : NAMES), lv: 1, sulk: false };
+    S.workers.push(w); initW(w); toast(w.name + ' bergabung sebagai ' + r.label.toLowerCase() + '.');
+  } else if (a === 'up') {
+    var w2 = S.workers.filter(function (x) { return x.id === +arg; })[0];
+    if (!w2 || w2.lv >= MAXLV || !spend(upCost(w2))) return;
+    w2.lv++; toast(w2.name + ' naik ke level ' + w2.lv + '.');
+  } else if (a === 'fire') {
+    if (!b.classList.contains('armed')) {
+      b.classList.add('armed'); b.textContent = 'Yakin pecat?';
+      setTimeout(function () { if (b.isConnected) { b.classList.remove('armed'); b.textContent = 'Pecat'; } }, 3000);
+      return;
+    }
+    var w3 = S.workers.filter(function (x) { return x.id === +arg; })[0];
+    if (w3) { cust.forEach(function (c) { if (c.claim === w3.id) c.claim = null; }); S.workers.splice(S.workers.indexOf(w3), 1); toast(w3.name + ' sudah tidak bekerja di sini.'); }
+  } else if (a === 'seat') {
+    if (S.seats >= 8 || !spend(SEAT_COST[S.seats])) return;
+    S.seats++; toast('Kursi ke-' + S.seats + ' terpasang.');
+  } else if (a === 'decor') {
+    var d = DECOR.filter(function (x) { return x.id === arg; })[0];
+    if (!d || S.decor[arg] || !spend(d.cost)) return;
+    S.decor[arg] = true; toast(d.name + ' terpasang. Pelanggan makin banyak.');
+  } else if (a === 'top') {
+    var tp = TOPPINGS.filter(function (x) { return x.id === arg; })[0];
+    if (!tp || S.tops.indexOf(arg) >= 0 || !spend(tp.cost)) return;
+    S.tops.push(arg); toast(tp.name + ' tersedia. Pelanggan mulai memesannya.');
+  } else if (a === 'dish') {
+    var m = DISHES.filter(function (x) { return x.id === arg; })[0];
+    if (!m || S.dishes.indexOf(arg) >= 0 || !spend(m.cost)) return;
+    S.dishes.push(arg); toast(m.name + ' masuk daftar menu.');
+  }
+  renderPanel(); updateHud(); save();
+});
+document.querySelector('.tabs').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-tab]'); if (!b) return;
+  S.tab = b.getAttribute('data-tab'); renderPanel(); save();
+});
+$('speed').addEventListener('click', function () {
+  S.speed = S.speed === 1 ? 2 : 1; $('speed').textContent = 'Kecepatan ' + S.speed + '×'; save();
+});
+var resetTimer = 0;
+$('reset').addEventListener('click', function () {
+  var b = $('reset');
+  if (!b.classList.contains('armed')) {
+    b.classList.add('armed'); b.textContent = 'Yakin? Ketuk lagi';
+    clearTimeout(resetTimer); resetTimer = setTimeout(function () { b.classList.remove('armed'); b.textContent = 'Mulai ulang'; }, 3000);
+    return;
+  }
+  clearTimeout(resetTimer); b.classList.remove('armed'); b.textContent = 'Mulai ulang';
+  S = defaultState(); cust = []; fx = []; taken = []; shown = {}; spawnT = 1;
+  $('speed').textContent = 'Kecepatan 1×';
+  save(); renderPanel(); updateHud(); toast('Warung baru dibuka. Ketuk gelembung hijau untuk mencatat pesanan.');
+});
+
+cv.addEventListener('pointerdown', function (e) {
+  var r = cv.getBoundingClientRect();
+  var x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height;
+  var best = null, bd = 1e9;
+  hits.forEach(function (h) { var d = Math.hypot(h.x - x, h.y - y); if (d < h.r + 6 && d < bd) { bd = d; best = h; } });
+  if (best) { act(best.c); updateHud(); }
+});
+
+/* ---------- loop ---------- */
+function resize() {
+  var r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (!r.width) return;
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.width * dpr * H / W);
+  scale = cv.width / W;
+}
+var lastT = 0;
+function frame(time) {
+  var rdt = Math.min(0.1, (time - lastT) / 1000); lastT = time;
+  if (toastT > 0) { toastT -= rdt; if (toastT <= 0) $('toast').hidden = true; }
+  step(rdt * S.speed);
+  render(time); updateHud();
+  if (time - lastSave > 5000) { lastSave = time; save(); }
+  requestAnimationFrame(frame);
+}
+
+load();
+S.workers.forEach(initW);
+$('speed').textContent = 'Kecepatan ' + S.speed + '×';
+renderPanel(); updateHud(); resize();
+if (window.ResizeObserver) new ResizeObserver(resize).observe(cv); else window.addEventListener('resize', resize);
+window.addEventListener('pagehide', save);
+toast('Selamat datang di Mie Ayam Sebelah. Ketuk gelembung hijau di atas pelanggan untuk mencatat pesanan.');
+requestAnimationFrame(function (t0) { lastT = t0; requestAnimationFrame(frame); });
+})();
+</script>
